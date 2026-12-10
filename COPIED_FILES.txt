@@ -1,0 +1,17 @@
+com/ingsis/grupo10/auth/repositories/UserRepository.kt
+com/ingsis/grupo10/auth/repositories/SnippetPermissionRepository.kt
+com/ingsis/grupo10/auth/models/ValidateTokenResponse.kt
+com/ingsis/grupo10/auth/models/snippet/dto/RegisterSnippetRequest.kt
+com/ingsis/grupo10/auth/models/user/User.kt
+com/ingsis/grupo10/auth/models/user/dto/UIUserResponse.kt
+com/ingsis/grupo10/auth/models/user/dto/UserResponse.kt
+com/ingsis/grupo10/auth/models/user/dto/FoundUsersDto.kt
+com/ingsis/grupo10/auth/models/permission/SnippetPermission.kt
+com/ingsis/grupo10/auth/models/permission/PermissionType.kt
+com/ingsis/grupo10/auth/models/permission/dto/SnippetPermissionInfo.kt
+com/ingsis/grupo10/auth/models/permission/dto/PermissionResponse.kt
+com/ingsis/grupo10/auth/models/permission/dto/GrantPermissionRequest.kt
+com/ingsis/grupo10/auth/exceptions/ErrorResponse.kt
+com/ingsis/grupo10/auth/exceptions/GlobalExceptionHandler.kt
+com/ingsis/grupo10/auth/services/PermissionService.kt
+com/ingsis/grupo10/auth/services/UserService.kt
