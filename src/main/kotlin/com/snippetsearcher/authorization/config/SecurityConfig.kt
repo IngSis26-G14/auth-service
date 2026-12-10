@@ -1,19 +1,67 @@
 package com.snippetsearcher.authorization.config
 
+import com.snippetsearcher.authorization.security.ServiceApiKeyFilter
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.annotation.Order
+import org.springframework.http.HttpMethod
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.access.intercept.AuthorizationFilter
 
 @Configuration
 @EnableWebSecurity
-class SecurityConfig {
+class SecurityConfig(
+    @Value("\${app.security.service-api-key}")
+    private val serviceApiKey: String,
+) {
 
     @Bean
-    fun securityFilterChain(
-        http: HttpSecurity
+    @Order(1)
+    fun internalSecurityFilterChain(
+        http: HttpSecurity,
+    ): SecurityFilterChain {
+
+        http
+            .securityMatcher("/internal/**")
+
+            .csrf { it.disable() }
+
+            .sessionManagement {
+                it.sessionCreationPolicy(
+                    SessionCreationPolicy.STATELESS
+                )
+            }
+
+            .addFilterBefore(
+                ServiceApiKeyFilter(serviceApiKey),
+                AuthorizationFilter::class.java,
+            )
+
+            .authorizeHttpRequests {
+                it.requestMatchers(
+                    HttpMethod.POST,
+                    "/internal/permissions/register",
+                ).permitAll()
+
+                it.requestMatchers(
+                    HttpMethod.DELETE,
+                    "/internal/permissions/*",
+                ).permitAll()
+
+                it.anyRequest().denyAll()
+            }
+
+        return http.build()
+    }
+
+    @Bean
+    @Order(2)
+    fun userSecurityFilterChain(
+        http: HttpSecurity,
     ): SecurityFilterChain {
 
         http
@@ -28,11 +76,27 @@ class SecurityConfig {
             .authorizeHttpRequests {
                 it.requestMatchers(
                     "/",
-                    "/actuator/health"
+                    "/actuator/health",
                 ).permitAll()
 
                 it.requestMatchers(
-                    "/auth/validate"
+                    HttpMethod.GET,
+                    "/auth/validate",
+                    "/users",
+                    "/users/me",
+                    "/permissions",
+                    "/permissions/*",
+                    "/permissions/*/users",
+                ).authenticated()
+
+                it.requestMatchers(
+                    HttpMethod.POST,
+                    "/permissions/grant",
+                ).authenticated()
+
+                it.requestMatchers(
+                    HttpMethod.DELETE,
+                    "/permissions/*/users/*",
                 ).authenticated()
 
                 it.anyRequest().denyAll()

@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.server.ResponseStatusException
 
 @RestControllerAdvice
 class GlobalExceptionHandler {
@@ -49,5 +50,22 @@ class GlobalExceptionHandler {
                 message = "An unexpected error occurred",
             )
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error)
+    }
+
+    @ExceptionHandler(ResponseStatusException::class)
+    fun handleResponseStatus(
+        ex: ResponseStatusException,
+    ): ResponseEntity<ErrorResponse> {
+
+        val error = ErrorResponse(
+            status = ex.statusCode.value(),
+            error = HttpStatus.resolve(ex.statusCode.value())
+                ?.reasonPhrase ?: "Request failed",
+            message = ex.reason ?: "Request failed",
+        )
+
+        return ResponseEntity
+            .status(ex.statusCode)
+            .body(error)
     }
 }

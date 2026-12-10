@@ -80,11 +80,6 @@ class PermissionService(
                 .find { it.user.id == userId }
                 ?: return false
 
-        println(
-            "User $userId permissions for snippet $snippetId: ${
-                snippetPermissionRepository.findBySnippetId(snippetId).map { it.user.id + ":" + it.permission }
-            }",
-        )
 
         return when (requiredPermission) {
             PermissionType.READ ->
@@ -176,8 +171,11 @@ class PermissionService(
             snippetPermissionRepository
                 .findBySnippetId(snippetId)
                 .find { it.permission == PermissionType.OWNER }
-                ?: throw IllegalArgumentException("Snippet not found: $snippetId")
+                ?: throw IllegalArgumentException(
+                    "Snippet not found: $snippetId"
+                )
 
+        // Verify that the requester owns the snippet
         if (ownerPermission.user.id != requesterId) {
             throw IllegalAccessException(
                 "Only the owner can grant permissions"
@@ -186,28 +184,29 @@ class PermissionService(
 
         val targetUser =
             userRepository.findByEmail(targetUserEmail)
-                ?: throw IllegalArgumentException("Target user not found: $targetUserEmail")
+                ?: throw IllegalArgumentException(
+                    "Target user not found: $targetUserEmail"
+                )
 
-        // Can't grant permission to owner
         if (targetUser.id == ownerPermission.user.id) {
-            throw IllegalArgumentException("Cannot grant permission to the owner")
+            throw IllegalArgumentException(
+                "Cannot grant permission to the owner"
+            )
         }
 
-        // Check if permission already exists
         val existingPermission =
             snippetPermissionRepository
                 .findBySnippetId(snippetId)
                 .find { it.user.id == targetUser.id }
 
-        if (existingPermission != null) {
-            snippetPermissionRepository.save(existingPermission)
-        } else {
+        if (existingPermission == null) {
             val newPermission =
                 SnippetPermission(
                     snippetId = snippetId,
                     user = targetUser,
                     permission = PermissionType.READ,
                 )
+
             snippetPermissionRepository.save(newPermission)
         }
     }
@@ -223,23 +222,32 @@ class PermissionService(
             snippetPermissionRepository
                 .findBySnippetId(snippetId)
                 .find { it.permission == PermissionType.OWNER }
-                ?: throw IllegalArgumentException("Snippet not found: $snippetId")
+                ?: throw IllegalArgumentException(
+                    "Snippet not found: $snippetId"
+                )
 
         if (ownerPermission.user.id != requesterId) {
-            throw IllegalAccessException("Only the owner can revoke permissions")
+            throw IllegalAccessException(
+                "Only the owner can revoke permissions"
+            )
         }
 
         val permission =
             snippetPermissionRepository
                 .findBySnippetId(snippetId)
                 .find { it.user.id == targetUserId }
-                ?: throw IllegalArgumentException("Permission not found")
+                ?: throw IllegalArgumentException(
+                    "Permission not found"
+                )
 
+        // Prevent removal of snippet ownership
         if (permission.permission == PermissionType.OWNER) {
             throw IllegalArgumentException(
                 "Cannot revoke snippet ownership"
             )
         }
+
+        snippetPermissionRepository.delete(permission)
     }
 
     // Get all users who have access to a snippet
