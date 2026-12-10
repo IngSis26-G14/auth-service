@@ -4,9 +4,21 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.server.ResponseStatusException
 
 @RestControllerAdvice
 class GlobalExceptionHandler {
+    @ExceptionHandler(org.springframework.web.bind.MethodArgumentNotValidException::class,
+        org.springframework.http.converter.HttpMessageNotReadableException::class,
+        org.springframework.web.method.annotation.MethodArgumentTypeMismatchException::class,
+        org.springframework.web.bind.MissingServletRequestParameterException::class)
+    fun invalidRequest(ex: Exception): ResponseEntity<ErrorResponse> =
+        ResponseEntity.badRequest().body(ErrorResponse(status = 400, error = "Bad Request", message = "Invalid request"))
+
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException::class)
+    fun conflict(ex: Exception): ResponseEntity<ErrorResponse> =
+        ResponseEntity.status(409).body(ErrorResponse(status = 409, error = "Conflict", message = "Resource conflict"))
+
     @ExceptionHandler(IllegalArgumentException::class)
     fun handleIllegalArgument(ex: IllegalArgumentException): ResponseEntity<ErrorResponse> {
         val error =
@@ -42,6 +54,7 @@ class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception::class)
     fun handleGenericException(ex: Exception): ResponseEntity<ErrorResponse> {
+        org.slf4j.LoggerFactory.getLogger(javaClass).error("Unexpected request failure", ex)
         val error =
             ErrorResponse(
                 status = HttpStatus.INTERNAL_SERVER_ERROR.value(),
@@ -49,5 +62,22 @@ class GlobalExceptionHandler {
                 message = "An unexpected error occurred",
             )
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error)
+    }
+
+    @ExceptionHandler(ResponseStatusException::class)
+    fun handleResponseStatus(
+        ex: ResponseStatusException,
+    ): ResponseEntity<ErrorResponse> {
+
+        val error = ErrorResponse(
+            status = ex.statusCode.value(),
+            error = HttpStatus.resolve(ex.statusCode.value())
+                ?.reasonPhrase ?: "Request failed",
+            message = ex.reason ?: "Request failed",
+        )
+
+        return ResponseEntity
+            .status(ex.statusCode)
+            .body(error)
     }
 }

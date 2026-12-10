@@ -91,7 +91,7 @@ class UserService(
         page: Int,
         pageSize: Int,
     ): FoundUsersDto {
-        val pageable = PageRequest.of(page, pageSize)
+        val pageable = PageRequest.of(page, pageSize, org.springframework.data.domain.Sort.by("id"))
         val usersPage = userRepository.searchUsers(userId, email, pageable)
 
         val users =
@@ -99,7 +99,7 @@ class UserService(
                 UIUserResponse(
                     id = user.id,
                     email = user.email,
-                    name = user.email,
+                    name = user.name,
                 )
             }
 
