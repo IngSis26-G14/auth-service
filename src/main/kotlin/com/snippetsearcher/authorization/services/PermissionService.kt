@@ -55,8 +55,7 @@ class PermissionService(
     ) {
         val ownerPermission =
             snippetPermissionRepository
-                .findBySnippetId(snippetId)
-                .find { it.permission == PermissionType.OWNER }
+                .lockOwner(snippetId)
                 ?: throw IllegalArgumentException("Snippet not found: $snippetId")
 
         if (ownerPermission.user.id != requesterId) {
@@ -76,8 +75,7 @@ class PermissionService(
     ): Boolean {
         val userPermission =
             snippetPermissionRepository
-                .findBySnippetId(snippetId)
-                .find { it.user.id == userId }
+                .findBySnippetIdAndUserId(snippetId, userId)
                 ?: return false
 
 
@@ -106,8 +104,7 @@ class PermissionService(
     ): PermissionResponse {
         val permission =
             snippetPermissionRepository
-                .findBySnippetId(snippetId)
-                .find { it.user.id == userId }
+                .findBySnippetIdAndUserId(snippetId, userId)
 
         if (permission == null) {
             return PermissionResponse(
@@ -169,8 +166,7 @@ class PermissionService(
     ) {
         val ownerPermission =
             snippetPermissionRepository
-                .findBySnippetId(snippetId)
-                .find { it.permission == PermissionType.OWNER }
+                .lockOwner(snippetId)
                 ?: throw IllegalArgumentException(
                     "Snippet not found: $snippetId"
                 )
@@ -196,8 +192,7 @@ class PermissionService(
 
         val existingPermission =
             snippetPermissionRepository
-                .findBySnippetId(snippetId)
-                .find { it.user.id == targetUser.id }
+                .findBySnippetIdAndUserId(snippetId, targetUser.id)
 
         if (existingPermission == null) {
             val newPermission =
@@ -220,8 +215,7 @@ class PermissionService(
     ) {
         val ownerPermission =
             snippetPermissionRepository
-                .findBySnippetId(snippetId)
-                .find { it.permission == PermissionType.OWNER }
+                .lockOwner(snippetId)
                 ?: throw IllegalArgumentException(
                     "Snippet not found: $snippetId"
                 )
@@ -234,8 +228,7 @@ class PermissionService(
 
         val permission =
             snippetPermissionRepository
-                .findBySnippetId(snippetId)
-                .find { it.user.id == targetUserId }
+                .findBySnippetIdAndUserId(snippetId, targetUserId)
                 ?: throw IllegalArgumentException(
                     "Permission not found"
                 )

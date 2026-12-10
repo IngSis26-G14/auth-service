@@ -20,6 +20,23 @@ class SecurityConfig(
 ) {
 
     @Bean
+    fun corsConfigurationSource(
+        @Value("\${app.security.allowed-origins}") origins: String,
+    ): org.springframework.web.cors.CorsConfigurationSource {
+        val config = org.springframework.web.cors.CorsConfiguration()
+        config.allowedOrigins = origins.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        require(config.allowedOrigins?.none { it == "*" } != false)
+        config.allowedMethods = listOf("GET", "POST", "DELETE")
+        config.allowedHeaders = listOf("Authorization", "Content-Type")
+        config.allowCredentials = false
+        return org.springframework.web.cors.UrlBasedCorsConfigurationSource().apply {
+            registerCorsConfiguration("/users/**", config)
+            registerCorsConfiguration("/auth/**", config)
+            registerCorsConfiguration("/permissions/**", config)
+        }
+    }
+
+    @Bean
     @Order(1)
     fun internalSecurityFilterChain(
         http: HttpSecurity,
@@ -45,12 +62,12 @@ class SecurityConfig(
                 it.requestMatchers(
                     HttpMethod.POST,
                     "/internal/permissions/register",
-                ).permitAll()
+                ).hasAuthority("ROLE_INTERNAL_SERVICE")
 
                 it.requestMatchers(
                     HttpMethod.DELETE,
                     "/internal/permissions/*",
-                ).permitAll()
+                ).hasAuthority("ROLE_INTERNAL_SERVICE")
 
                 it.anyRequest().denyAll()
             }
@@ -58,14 +75,14 @@ class SecurityConfig(
         return http.build()
     }
 
-    @Bean
-    @Order(2)
+
     fun userSecurityFilterChain(
         http: HttpSecurity,
     ): SecurityFilterChain {
 
         http
             .csrf { it.disable() }
+            .cors { }
 
             .sessionManagement {
                 it.sessionCreationPolicy(
@@ -75,6 +92,7 @@ class SecurityConfig(
 
             .authorizeHttpRequests {
                 it.requestMatchers(
+                    HttpMethod.GET,
                     "/",
                     "/actuator/health",
                 ).permitAll()

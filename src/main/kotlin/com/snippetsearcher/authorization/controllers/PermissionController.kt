@@ -47,7 +47,7 @@ class PermissionController(
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun grantPermission(
         @AuthenticationPrincipal jwt: Jwt,
-        @RequestBody request: GrantPermissionRequest,
+        @jakarta.validation.Valid @RequestBody request: GrantPermissionRequest,
     ) {
 
         val requesterId =

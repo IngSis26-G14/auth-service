@@ -15,7 +15,7 @@ class InternalPermissionController(
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     fun registerSnippet(
-        @RequestBody request: RegisterSnippetRequest,
+        @jakarta.validation.Valid @RequestBody request: RegisterSnippetRequest,
     ) {
 
         permissionService.registerSnippet(
