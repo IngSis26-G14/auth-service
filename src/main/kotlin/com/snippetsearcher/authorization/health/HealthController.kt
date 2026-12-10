@@ -6,6 +6,8 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 class HealthController {
+
     @GetMapping("/")
-    fun getHealth(): ResponseEntity<String> = ResponseEntity.ok().body("I'm alive!")
+    fun getHealth(): ResponseEntity<String> =
+        ResponseEntity.ok().body("I'm alive!")
 }

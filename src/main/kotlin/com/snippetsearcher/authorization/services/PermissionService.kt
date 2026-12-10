@@ -168,6 +168,7 @@ class PermissionService(
     // Grant or update permission
     @Transactional
     fun grantPermission(
+        requesterId: String,
         snippetId: UUID,
         targetUserEmail: String,
     ) {
@@ -176,6 +177,12 @@ class PermissionService(
                 .findBySnippetId(snippetId)
                 .find { it.permission == PermissionType.OWNER }
                 ?: throw IllegalArgumentException("Snippet not found: $snippetId")
+
+        if (ownerPermission.user.id != requesterId) {
+            throw IllegalAccessException(
+                "Only the owner can grant permissions"
+            )
+        }
 
         val targetUser =
             userRepository.findByEmail(targetUserEmail)
@@ -228,7 +235,11 @@ class PermissionService(
                 .find { it.user.id == targetUserId }
                 ?: throw IllegalArgumentException("Permission not found")
 
-        snippetPermissionRepository.delete(permission)
+        if (permission.permission == PermissionType.OWNER) {
+            throw IllegalArgumentException(
+                "Cannot revoke snippet ownership"
+            )
+        }
     }
 
     // Get all users who have access to a snippet
@@ -286,8 +297,8 @@ class PermissionService(
                 SnippetPermissionInfo(
                     snippetId = permission.snippetId,
                     ownerId = ownerPermission?.user?.id,
-                    ownerEmail = permission.user.email,
-                    ownerName = permission.user.name,
+                    ownerEmail = ownerPermission?.user?.email,
+                    ownerName = ownerPermission?.user?.name,
                     permission = permission.permission,
                 )
             }

@@ -23,3 +23,8 @@ CREATE TABLE snippet_permissions (
 
 CREATE INDEX idx_snippet_permissions_user_id
     ON snippet_permissions(user_id);
+
+CREATE UNIQUE INDEX uq_snippet_owner
+    ON snippet_permissions(snippet_id)
+    WHERE permission = 'OWNER';
+

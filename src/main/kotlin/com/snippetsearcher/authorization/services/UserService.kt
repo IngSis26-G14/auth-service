@@ -99,7 +99,7 @@ class UserService(
                 UIUserResponse(
                     id = user.id,
                     email = user.email,
-                    name = user.email,
+                    name = user.name,
                 )
             }
 
