@@ -75,7 +75,8 @@ class SecurityConfig(
         return http.build()
     }
 
-
+    @Bean
+    @Order(2)
     fun userSecurityFilterChain(
         http: HttpSecurity,
     ): SecurityFilterChain {
