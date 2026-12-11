@@ -41,3 +41,26 @@ Run only the security component tests without Docker:
 
 Test results are available in `build/reports/tests/test/index.html`.
 Production configuration still requires the environment variables in `.env.example`.
+
+## Authorization integration tests
+
+`./gradlew clean build` runs the original startup/component checks and the following suites:
+
+- `PermissionServiceIntegrationTest`: registration, permission hierarchy, READ grants,
+  repeated grants, WRITE preservation, revocation, owner-only listing and unregistration.
+- `UserServiceIntegrationTest`: provisioning, repeated authentication, profile updates,
+  absent optional claims, email filtering, requester exclusion and stable pagination.
+- `PermissionLifecycleIntegrationTest`: the two-user lifecycle over MockMvc, including
+  actual controllers, filter chains, services, repositories and PostgreSQL persistence.
+- `SecurityFilterChainIntegrationTest`: API-key/JWT separation, human-token requirements,
+  forbidden HTTP methods and unknown routes.
+
+These suites share `PostgreSqlIntegrationTest`, extracted from the original context test.
+Each class receives a fresh disposable PostgreSQL container and Spring context; test rows
+are cleared before each test. Service tests use the real services' transactions, without
+an outer test transaction. The existing migration and schema validation remain enabled.
+
+HTTP tests use mock authenticated JWT principals or the mocked decoder. They verify
+**authorization**, not JWT signature/issuer/audience/expiration validation. No snippet
+content-edit endpoint exists here: write denial is checked through permission flags and
+`hasPermission`. Retry semantics, concurrency and Docker-image verification are separate stages.
