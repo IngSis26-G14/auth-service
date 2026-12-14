@@ -21,13 +21,16 @@ class SecurityFilterChainIntegrationTest : PostgreSqlIntegrationTest() {
     @Test fun `internal endpoints reject missing and incorrect keys`() {
         for (supplied in listOf(null, "incorrect")) {
             val register = post("/internal/permissions/register").contentType(MediaType.APPLICATION_JSON).content(registration)
+            val lookup = get("/internal/permissions/$snippet/owner")
             val unregister = delete("/internal/permissions/$snippet").param("requesterId", "auth0|owner")
             if (supplied != null) {
                 register.header("X-API-Key", supplied)
                 unregister.header("X-API-Key", supplied)
+                lookup.header("X-API-Key", supplied)
             }
             mvc.perform(register).andExpect(status().isUnauthorized)
             mvc.perform(unregister).andExpect(status().isUnauthorized)
+            mvc.perform(lookup).andExpect(status().isUnauthorized)
         }
         assertEquals(0, jdbc.queryForObject("select count(*) from snippet_permissions", Int::class.java))
     }
@@ -37,6 +40,10 @@ class SecurityFilterChainIntegrationTest : PostgreSqlIntegrationTest() {
             .contentType(MediaType.APPLICATION_JSON).content(registration)).andExpect(status().isUnauthorized)
         mvc.perform(delete("/internal/permissions/$snippet").header("Authorization", "Bearer user-token")
             .param("requesterId", "auth0|owner")).andExpect(status().isUnauthorized)
+        mvc.perform(get("/internal/permissions/$snippet/owner").header("Authorization", "Bearer user-token"))
+            .andExpect(status().isUnauthorized)
+        mvc.perform(get("/internal/permissions/$snippet/owner").with(human()))
+            .andExpect(status().isUnauthorized)
         verifyNoInteractions(jwtDecoder)
         // Even an already authenticated human principal cannot bypass the API-key filter.
         mvc.perform(post("/internal/permissions/register").with(human())

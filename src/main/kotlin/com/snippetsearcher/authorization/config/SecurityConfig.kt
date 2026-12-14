@@ -64,6 +64,8 @@ class SecurityConfig(
                     "/internal/permissions/register",
                 ).hasAuthority("ROLE_INTERNAL_SERVICE")
 
+                it.requestMatchers(HttpMethod.GET, "/internal/permissions/*/owner").hasAuthority("ROLE_INTERNAL_SERVICE")
+
                 it.requestMatchers(
                     HttpMethod.DELETE,
                     "/internal/permissions/*",
@@ -112,6 +114,8 @@ class SecurityConfig(
                     HttpMethod.POST,
                     "/permissions/grant",
                 ).authenticated()
+
+                it.requestMatchers(HttpMethod.GET, "/internal/permissions/*/owner").hasAuthority("ROLE_INTERNAL_SERVICE")
 
                 it.requestMatchers(
                     HttpMethod.DELETE,

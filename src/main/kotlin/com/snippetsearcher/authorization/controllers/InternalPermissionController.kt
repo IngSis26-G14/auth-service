@@ -36,4 +36,9 @@ class InternalPermissionController(
             requesterId = requesterId,
         )
     }
+    data class OwnerResponse(val snippetId: UUID, val ownerId: String)
+
+    @GetMapping("/{snippetId}/owner")
+    fun getOwner(@PathVariable snippetId: UUID): OwnerResponse =
+        OwnerResponse(snippetId, permissionService.getInternalOwner(snippetId))
 }
