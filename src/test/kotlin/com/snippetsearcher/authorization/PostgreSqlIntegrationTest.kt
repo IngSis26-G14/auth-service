@@ -31,6 +31,7 @@ abstract class PostgreSqlIntegrationTest {
     fun clearTestDatabase() {
         // The dynamic properties below always point to this disposable container.
         jdbc.update("delete from snippet_permissions")
+        jdbc.update("delete from snippet_ownership_lifecycle")
         jdbc.update("delete from users")
     }
 

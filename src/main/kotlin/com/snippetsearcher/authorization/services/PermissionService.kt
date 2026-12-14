@@ -4,6 +4,7 @@ import com.snippetsearcher.authorization.models.permission.PermissionType
 import com.snippetsearcher.authorization.models.permission.SnippetPermission
 import com.snippetsearcher.authorization.models.permission.dto.PermissionResponse
 import com.snippetsearcher.authorization.models.permission.dto.SnippetPermissionInfo
+import com.snippetsearcher.authorization.repositories.OwnershipLifecycleRepository
 import com.snippetsearcher.authorization.repositories.SnippetPermissionRepository
 import com.snippetsearcher.authorization.repositories.UserRepository
 import org.springframework.stereotype.Service
@@ -14,6 +15,7 @@ import java.util.UUID
 class PermissionService(
     private val userRepository: UserRepository,
     private val snippetPermissionRepository: SnippetPermissionRepository,
+    private val lifecycle: OwnershipLifecycleRepository,
 ) {
     // Called by snippet service when a snippet is created
     @Transactional
@@ -27,15 +29,21 @@ class PermissionService(
                 .findById(ownerId)
                 .orElseThrow { IllegalArgumentException("User not found: $ownerId. User must be registered first.") }
 
-        // Check if snippet already has an owner
-        val existingOwner =
-            snippetPermissionRepository
-                .findBySnippetId(snippetId)
-                .find { it.permission == PermissionType.OWNER }
-
-        if (existingOwner != null) {
-            throw IllegalArgumentException("Snippet already registered: $snippetId")
+        val created = lifecycle.initialize(snippetId, ownerId, "REGISTERED")
+        val record = lifecycle.lock(snippetId)
+        val permissions = snippetPermissionRepository.findBySnippetId(snippetId)
+        val actualOwner = permissions.singleOrNull { it.permission == PermissionType.OWNER }
+        if (record.state == "DELETED") {
+            check(permissions.isEmpty()) { "Deleted snippet retains permissions: $snippetId" }
+            throw org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Snippet was deleted")
         }
+        check(actualOwner == null || actualOwner.user.id == record.ownerId) { "Contradictory snippet ownership: $snippetId" }
+        if (actualOwner != null) {
+            if (record.ownerId != ownerId) throw org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Snippet belongs to another owner")
+            return
+        }
+        check(created && permissions.isEmpty()) { "Registered snippet has no consistent owner: $snippetId" }
+        if (record.ownerId != ownerId) throw org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Snippet belongs to another owner")
 
         // Create owner permission entry
         val ownerPermission =
@@ -53,18 +61,33 @@ class PermissionService(
         snippetId: UUID,
         requesterId: String,
     ) {
-        val ownerPermission =
-            snippetPermissionRepository
-                .lockOwner(snippetId)
-                ?: throw IllegalArgumentException("Snippet not found: $snippetId")
-
-        if (ownerPermission.user.id != requesterId) {
-            throw IllegalAccessException("Only the owner can unregister this snippet")
+        // Internal callers must authorize the human user before requesting deletion.
+        userRepository.findById(requesterId).orElseThrow { IllegalArgumentException("User not found: $requesterId") }
+        lifecycle.initialize(snippetId, requesterId, "DELETED")
+        val record = lifecycle.lock(snippetId)
+        if (record.ownerId != requesterId) throw IllegalAccessException("Only the owner can unregister this snippet")
+        val permissions = snippetPermissionRepository.findBySnippetId(snippetId)
+        if (record.state == "DELETED") {
+            check(permissions.isEmpty()) { "Deleted snippet retains permissions: $snippetId" }
+            return
         }
+        val ownerPermission = snippetPermissionRepository.lockOwner(snippetId)
+        check(ownerPermission?.user?.id == record.ownerId) { "Contradictory snippet ownership: $snippetId" }
+        snippetPermissionRepository.deleteAll(permissions)
+        snippetPermissionRepository.flush()
+        lifecycle.markDeleted(snippetId)
+    }
 
-        // Delete all permissions for this snippet (including owner)
-        val allPermissions = snippetPermissionRepository.findBySnippetId(snippetId)
-        snippetPermissionRepository.deleteAll(allPermissions)
+    @Transactional
+    fun getInternalOwner(snippetId: UUID): String {
+        val record = lifecycle.lockOrNull(snippetId) ?: throw NoSuchElementException("Snippet not found: $snippetId")
+        val permissions = snippetPermissionRepository.findBySnippetId(snippetId)
+        if (record.state == "DELETED") {
+            check(permissions.isEmpty()) { "Deleted snippet retains permissions: $snippetId" }
+            throw NoSuchElementException("Snippet not found: $snippetId")
+        }
+        check(permissions.singleOrNull { it.permission == PermissionType.OWNER }?.user?.id == record.ownerId) { "Contradictory snippet ownership: $snippetId" }
+        return record.ownerId
     }
 
     // Check if user has specific permission on snippet
@@ -164,6 +187,8 @@ class PermissionService(
         snippetId: UUID,
         targetUserEmail: String,
     ) {
+        val record = lifecycle.lockOrNull(snippetId) ?: throw IllegalArgumentException("Snippet not found: $snippetId")
+        if (record.state != "REGISTERED") throw IllegalArgumentException("Snippet not found: $snippetId")
         val ownerPermission =
             snippetPermissionRepository
                 .lockOwner(snippetId)
@@ -213,6 +238,8 @@ class PermissionService(
         snippetId: UUID,
         targetUserId: String,
     ) {
+        val record = lifecycle.lockOrNull(snippetId) ?: throw IllegalArgumentException("Snippet not found: $snippetId")
+        if (record.state != "REGISTERED") throw IllegalArgumentException("Snippet not found: $snippetId")
         val ownerPermission =
             snippetPermissionRepository
                 .lockOwner(snippetId)

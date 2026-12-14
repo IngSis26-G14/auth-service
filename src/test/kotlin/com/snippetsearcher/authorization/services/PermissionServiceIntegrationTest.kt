@@ -47,8 +47,8 @@ class PermissionServiceIntegrationTest : PostgreSqlIntegrationTest() {
 
     @Test fun `duplicate registration preserves original owner`() {
         register()
-        assertThrows<IllegalArgumentException> { service.registerSnippet(snippet, owner) }
-        assertThrows<IllegalArgumentException> { service.registerSnippet(snippet, reader) }
+        service.registerSnippet(snippet, owner)
+        assertThrows<org.springframework.web.server.ResponseStatusException> { service.registerSnippet(snippet, reader) }
         assertEquals(owner, permissions.findBySnippetId(snippet).single().user.id)
     }
 
@@ -160,4 +160,47 @@ class PermissionServiceIntegrationTest : PostgreSqlIntegrationTest() {
         assertThrows<IllegalAccessException> { service.unregisterSnippet(snippet, reader) }
         assertEquals(2L, permissions.count())
     }
+    @Test fun `retry preserves sharing and deletion prevents resurrection`() {
+        register()
+        grant()
+        register()
+        assertEquals(2, permissions.findBySnippetId(snippet).size)
+        assertEquals(owner, service.getInternalOwner(snippet))
+        service.unregisterSnippet(snippet, owner)
+        service.unregisterSnippet(snippet, owner)
+        assertTrue(permissions.findBySnippetId(snippet).isEmpty())
+        assertThrows<org.springframework.web.server.ResponseStatusException> { register() }
+        assertThrows<IllegalAccessException> { service.unregisterSnippet(snippet, reader) }
+        assertThrows<NoSuchElementException> { service.getInternalOwner(snippet) }
+    }
+
+    @Test fun `unknown deletion establishes tombstone`() {
+        service.unregisterSnippet(snippet, owner)
+        assertThrows<org.springframework.web.server.ResponseStatusException> { register() }
+    }
+
+    @Test fun `migrated owner supports retry and deletion`() {
+        jdbc.update("insert into snippet_ownership_lifecycle(snippet_id, owner_id, state) values (?, ?, 'REGISTERED')", snippet, owner)
+        jdbc.update("insert into snippet_permissions(id, snippet_id, user_id, permission) values (?, ?, ?, 'OWNER')", UUID.randomUUID(), snippet, owner)
+        service.registerSnippet(snippet, owner)
+        service.unregisterSnippet(snippet, owner)
+        assertTrue(permissions.findBySnippetId(snippet).isEmpty())
+        assertEquals("DELETED", jdbc.queryForObject("select state from snippet_ownership_lifecycle where snippet_id = ?", String::class.java, snippet))
+    }
+
+    @Test fun `contradictory ownership is reported and failed tombstone rolls back`() {
+        jdbc.update("insert into snippet_ownership_lifecycle(snippet_id, owner_id, state) values (?, ?, 'REGISTERED')", snippet, reader)
+        jdbc.update("insert into snippet_permissions(id, snippet_id, user_id, permission) values (?, ?, ?, 'OWNER')", UUID.randomUUID(), snippet, owner)
+        assertThrows<IllegalStateException> { service.getInternalOwner(snippet) }
+        assertThrows<IllegalStateException> { service.registerSnippet(snippet, owner) }
+        assertEquals("REGISTERED", jdbc.queryForObject("select state from snippet_ownership_lifecycle where snippet_id = ?", String::class.java, snippet))
+    }
+
+    @Test fun `unknown deletion with contradictory permissions rolls back tombstone`() {
+        jdbc.update("insert into snippet_permissions(id, snippet_id, user_id, permission) values (?, ?, ?, 'READ')", UUID.randomUUID(), snippet, reader)
+        assertThrows<IllegalStateException> { service.unregisterSnippet(snippet, owner) }
+        assertEquals(0, jdbc.queryForObject("select count(*) from snippet_ownership_lifecycle where snippet_id = ?", Int::class.java, snippet))
+        assertEquals(1, permissions.findBySnippetId(snippet).size)
+    }
+
 }

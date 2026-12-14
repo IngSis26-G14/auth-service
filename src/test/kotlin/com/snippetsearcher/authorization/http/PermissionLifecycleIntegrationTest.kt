@@ -42,6 +42,9 @@ class PermissionLifecycleIntegrationTest : PostgreSqlIntegrationTest() {
         mvc.perform(post("/internal/permissions/register").header("X-API-Key", key)
             .contentType(MediaType.APPLICATION_JSON).content("""{"snippetId":"$snippet","ownerId":"$owner"}"""))
             .andExpect(status().isCreated)
+        mvc.perform(get("/internal/permissions/$snippet/owner").header("X-API-Key", key))
+            .andExpect(status().isOk).andExpect(jsonPath("$.snippetId").value(snippet))
+            .andExpect(jsonPath("$.ownerId").value(owner))
         permission(owner, "OWNER", true, true, true)
         permission(reader, null, false, false, false)
 
@@ -73,6 +76,10 @@ class PermissionLifecycleIntegrationTest : PostgreSqlIntegrationTest() {
             .param("requesterId", owner)).andExpect(status().isNoContent)
         assertEquals(0, jdbc.queryForObject("select count(*) from snippet_permissions", Int::class.java))
         assertEquals(2, jdbc.queryForObject("select count(*) from users", Int::class.java))
+        mvc.perform(get("/internal/permissions/$snippet/owner").header("X-API-Key", key))
+            .andExpect(status().isNotFound)
+        mvc.perform(get("/internal/permissions/00000000-0000-0000-0000-000000000099/owner").header("X-API-Key", key))
+            .andExpect(status().isNotFound)
         permission(owner, null, false, false, false)
     }
 }
