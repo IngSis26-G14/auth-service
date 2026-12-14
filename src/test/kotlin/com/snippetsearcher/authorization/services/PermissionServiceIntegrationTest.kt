@@ -203,4 +203,25 @@ class PermissionServiceIntegrationTest : PostgreSqlIntegrationTest() {
         assertEquals(1, permissions.findBySnippetId(snippet).size)
     }
 
+    @Test fun `grant and revoke reject owner permission that disagrees with lifecycle`() {
+        register()
+        grant()
+        jdbc.update("update snippet_ownership_lifecycle set owner_id = ? where snippet_id = ?", reader, snippet)
+
+        assertThrows<IllegalStateException> { service.grantPermission(owner, snippet, email) }
+        assertThrows<IllegalStateException> { service.revokePermission(owner, snippet, reader) }
+        assertEquals(2, permissions.findBySnippetId(snippet).size)
+        assertEquals(PermissionType.READ, permissions.findBySnippetIdAndUserId(snippet, reader)?.permission)
+        assertEquals(owner, permissions.findBySnippetId(snippet).single { it.permission == PermissionType.OWNER }.user.id)
+    }
+
+    @Test fun `registration rejects orphaned owner permission and rolls back lifecycle initialization`() {
+        jdbc.update("insert into snippet_permissions(id, snippet_id, user_id, permission) values (?, ?, ?, 'OWNER')", UUID.randomUUID(), snippet, owner)
+
+        assertThrows<IllegalStateException> { register() }
+        assertEquals(0, jdbc.queryForObject("select count(*) from snippet_ownership_lifecycle where snippet_id = ?", Int::class.java, snippet))
+        assertEquals(1, permissions.findBySnippetId(snippet).size)
+        assertEquals(owner, permissions.findBySnippetId(snippet).single().user.id)
+    }
+
 }

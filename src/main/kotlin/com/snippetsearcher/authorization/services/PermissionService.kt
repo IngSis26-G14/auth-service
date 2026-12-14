@@ -37,6 +37,7 @@ class PermissionService(
             check(permissions.isEmpty()) { "Deleted snippet retains permissions: $snippetId" }
             throw org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Snippet was deleted")
         }
+        check(!created || permissions.isEmpty()) { "Owner permission exists without lifecycle record: $snippetId" }
         check(actualOwner == null || actualOwner.user.id == record.ownerId) { "Contradictory snippet ownership: $snippetId" }
         if (actualOwner != null) {
             if (record.ownerId != ownerId) throw org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT, "Snippet belongs to another owner")
@@ -195,6 +196,7 @@ class PermissionService(
                 ?: throw IllegalArgumentException(
                     "Snippet not found: $snippetId"
                 )
+        check(ownerPermission.user.id == record.ownerId) { "Contradictory snippet ownership: $snippetId" }
 
         // Verify that the requester owns the snippet
         if (ownerPermission.user.id != requesterId) {
@@ -246,6 +248,7 @@ class PermissionService(
                 ?: throw IllegalArgumentException(
                     "Snippet not found: $snippetId"
                 )
+        check(ownerPermission.user.id == record.ownerId) { "Contradictory snippet ownership: $snippetId" }
 
         if (ownerPermission.user.id != requesterId) {
             throw IllegalAccessException(
